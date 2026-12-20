@@ -24,22 +24,11 @@
   #start p{color:#0b3b4d;font-size:20px;font-weight:600;margin:6px 0 22px}
   #startBtn{font-size:34px;font-weight:800;padding:16px 70px;border-radius:50px;border:5px solid #fff;background:#ff9800;color:#fff;text-shadow:0 2px 3px rgba(0,0,0,.4)}
   #startBtn:disabled{opacity:.6}
-  #err{display:none;margin-top:14px;max-width:85vw;background:#b00020;color:#fff;font-size:16px;font-weight:700;padding:10px 16px;border-radius:12px;word-break:break-word}
+  #status{margin-top:10px;font-size:18px;font-weight:700;color:#0b3b4d;min-height:24px}
+  #err{display:none;margin-top:10px;max-width:85vw;background:#b00020;color:#fff;font-size:16px;font-weight:700;padding:10px 16px;border-radius:12px;word-break:break-word}
   #rot{display:none;position:fixed;inset:0;background:#10304a;color:#fff;z-index:20;align-items:center;justify-content:center;font-size:28px;font-weight:700;text-align:center;padding:30px}
   @media (orientation:portrait){#rot{display:flex}}
 </style>
-<script>
-  window.showErr = function(t){
-    var e = document.getElementById('err');
-    if(e){ e.style.display = 'block'; e.textContent = t; }
-  };
-  window.addEventListener('error', function(ev){
-    window.showErr('Hata: ' + (ev.message || 'bilinmeyen hata'));
-  });
-  window.addEventListener('unhandledrejection', function(ev){
-    window.showErr('Hata: ' + (ev.reason && ev.reason.message ? ev.reason.message : ev.reason));
-  });
-</script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -52,27 +41,55 @@
   <h1>MİNO BÜYÜK MACERA</h1>
   <p>Aşama 1 – Deneme Sürümü</p>
   <button id="startBtn" disabled>YÜKLENİYOR…</button>
+  <div id="status">Başlıyor…</div>
   <div id="err"></div>
-  <p style="margin-top:22px;font-size:16px">Sol joystick: yürü • ZIPLA'ya iki kez bas: çift zıpla • Sağ boşluğu kaydır: kamera</p>
+  <p style="margin-top:16px;font-size:16px">Sol joystick: yürü • ZIPLA'ya iki kez bas: çift zıpla • Sağ boşluğu kaydır: kamera</p>
 </div>
 <div id="rot">📱 Lütfen tableti yan çevir (yatay ekran)</div>
 
-<script type="module">
-/* ---------- Three.js yükleme (3 adresten dener) ---------- */
-const THREE_URLS = [
-  'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
-  'https://unpkg.com/three@0.160.0/build/three.module.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/three.js/r160/three.module.min.js'
+<script>
+function showErr(t){ var e=document.getElementById('err'); if(e){ e.style.display='block'; e.textContent=t; } }
+function setStatus(t){ var s=document.getElementById('status'); if(s) s.textContent=t; }
+window.addEventListener('error', function(ev){ showErr('Hata: ' + (ev.message || 'bilinmeyen hata')); });
+window.addEventListener('unhandledrejection', function(ev){ showErr('Hata: ' + (ev.reason && ev.reason.message ? ev.reason.message : ev.reason)); });
+
+/* Eski önbellek ve servis kayıtlarını temizle */
+try{
+  if(navigator.serviceWorker && navigator.serviceWorker.getRegistrations){
+    navigator.serviceWorker.getRegistrations().then(function(rs){ rs.forEach(function(r){ r.unregister(); }); });
+  }
+  if(window.caches){ caches.keys().then(function(ks){ ks.forEach(function(k){ caches.delete(k); }); }); }
+}catch(e){}
+
+/* Three.js'i sırayla 3 adresten yükle */
+var URLS = [
+  'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js',
+  'https://unpkg.com/three@0.149.0/build/three.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/three.js/r149/three.min.js'
 ];
-let THREE = null;
-for(const u of THREE_URLS){
-  try{ THREE = await import(u); break; }catch(e){}
+function loadLib(i){
+  if(i>=URLS.length){
+    showErr('Kütüphane hiçbir adresten indirilemedi. İnternetini kontrol edip sayfayı yenile.');
+    document.getElementById('startBtn').textContent='YÜKLENEMEDİ';
+    setStatus('');
+    return;
+  }
+  setStatus('Kütüphane indiriliyor (' + (i+1) + '/' + URLS.length + ')…');
+  var s=document.createElement('script'), done=false;
+  var timer=setTimeout(function(){ if(!done){ done=true; loadLib(i+1); } }, 15000);
+  s.onload=function(){
+    if(done) return; done=true; clearTimeout(timer);
+    if(window.THREE){
+      setStatus('Dünya kuruluyor…');
+      try{ startGame(window.THREE); }catch(e){ showErr('Oyun hatası: ' + e.message); setStatus(''); }
+    } else loadLib(i+1);
+  };
+  s.onerror=function(){ if(done) return; done=true; clearTimeout(timer); loadLib(i+1); };
+  s.src=URLS[i];
+  document.head.appendChild(s);
 }
-if(!THREE){
-  window.showErr('Three.js yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.');
-  document.getElementById('startBtn').textContent = 'YÜKLENEMEDİ';
-  throw new Error('Three.js yok');
-}
+
+function startGame(THREE){
 
 /* ---------- Temel kurulum ---------- */
 const canvas = document.getElementById('c');
@@ -297,7 +314,7 @@ window.addEventListener('keyup',e=>{ keys[e.code]=false; });
 const msg=document.getElementById('msg'); let msgTimer=null;
 function toast(t,ms=2500){ msg.textContent=t; msg.style.opacity=1; clearTimeout(msgTimer); msgTimer=setTimeout(()=>msg.style.opacity=0,ms); }
 
-/* ---------- Başlat ---------- */
+/* ---------- Başlat düğmesi ---------- */
 document.getElementById('startBtn').addEventListener('click',async()=>{
   try{ AC=new (window.AudioContext||window.webkitAudioContext)(); AC.resume(); }catch(e){}
   document.getElementById('start').style.display='none';
@@ -310,7 +327,6 @@ document.getElementById('startBtn').addEventListener('click',async()=>{
 /* ---------- Güncelleme ---------- */
 function update(dt){
   clock+=dt;
-  // Girdi
   let ix=jx, iy=jy;
   if(started && stickId===null){
     const kx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
@@ -332,14 +348,12 @@ function update(dt){
     P.yaw+=d*Math.min(1,dt*14);
   }
 
-  // Zıplama
   if(P.coyote>0) P.coyote-=dt;
   if(!P.grounded && P.coyote<=0 && P.jumps===0) P.jumps=1;
   if(jumpBuf>0){ jumpBuf-=dt; if(tryJump()) jumpBuf=0; }
 
   P.vel.y=Math.max(-30,P.vel.y-GRAV*dt);
 
-  // Hareket + çarpışma
   P.pos.x+=P.vel.x*dt; resolveHoriz();
   P.pos.z+=P.vel.z*dt; resolveHoriz();
   P.pos.x=Math.max(-100,Math.min(100,P.pos.x)); P.pos.z=Math.max(-100,Math.min(100,P.pos.z));
@@ -357,24 +371,4 @@ function update(dt){
     P.pos.y=landY; P.vel.y=0; P.grounded=true; P.jumps=0; P.coyote=0.12;
     if(!wasGrounded && impact<-7){ squash=0.5; sfx.land(); }
   }
-  if(P.pos.y<-15){ P.pos.set(0,0,0); P.vel.set(0,0,0); toast('Hop! Yeniden başladın.'); }
-
-  // Yıldız toplama
-  for(const st of stars){
-    if(!st.visible) continue;
-    st.rotation.y+=dt*2.5; st.position.y=st.userData.base+Math.sin(clock*3+st.position.x)*0.12;
-    const dx=st.position.x-P.pos.x, dy=st.position.y-(P.pos.y+0.9), dz=st.position.z-P.pos.z;
-    if(dx*dx+dy*dy+dz*dz<1.1){
-      st.visible=false; collected++; updateHud();
-      if(collected===stars.length){ sfx.win(); toast('Tebrikler Mino! Bütün yıldızları topladın! 🎉',5000); } else sfx.star();
-    }
-  }
-
-  // Animasyon
-  root.position.copy(P.pos); root.rotation.y=P.yaw;
-  const spd=Math.hypot(P.vel.x,P.vel.z), amp=Math.min(1,spd/4);
-  if(P.grounded) walkPh+=dt*(spd*1.9+2);
-  const sw=Math.sin(walkPh)*amp*0.95;
-  if(P.grounded){ mino.legL.rotation.x=sw; mino.legR.rotation.x=-sw; mino.armL.rotation.x=-sw*0.8; mino.armR.rotation.x=sw*0.8; }
-  else { mino.legL.rotation.x=0.45; mino.legR.rotation.x=-0.2; mino.armL.rotation.x=0; mino.armR.rotation.x=0; }
-  c
+  if(P.pos.y<-15){ P.pos.set(0,0,0); P.vel
