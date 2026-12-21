@@ -159,7 +159,7 @@ const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5,20), new THREE.MeshBa
 shadow.rotation.x=-Math.PI/2; scene.add(shadow);
 
 /* ---------- Oyuncu ve fizik ---------- */
-const GRAV=26, JUMP1=9.5, JUMP2=8.5, SPEED=7;
+const GRAV=26, JUMP1=12.5, JUMP2=11, SPEED=7;
 const P = { pos:new THREE.Vector3(0,0,0), vel:new THREE.Vector3(), yaw:Math.PI/2, grounded:true, jumps:0, coyote:0, r:0.4, h:1.8, hang:null, hangT:0, climb:null, grabCD:0 };
 let grabHintShown=false;
 let jumpBuf=0, flipT=0, attackT=0, squash=0, walkPh=0, clock=0, started=false;
