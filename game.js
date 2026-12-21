@@ -36,7 +36,7 @@ const sfx = {
 
 /* ---------- Dünya ---------- */
 const solids = [];
-function addSolid(minX,maxX,minY,maxY,minZ,maxZ){ solids.push({minX,maxX,minY,maxY,minZ,maxZ}); }
+function addSolid(minX,maxX,minY,maxY,minZ,maxZ,ledge){ solids.push({minX,maxX,minY,maxY,minZ,maxZ,ledge:!!ledge}); }
 
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(240,240), new THREE.MeshLambertMaterial({color:0x5fcf6a}));
 ground.rotation.x = -Math.PI/2; scene.add(ground);
@@ -52,7 +52,7 @@ function platform(x,z,w,d,top,color){
   m.position.set(x,top/2,z); scene.add(m);
   const t = new THREE.Mesh(new THREE.BoxGeometry(w+0.1,0.18,d+0.1), topMat);
   t.position.set(x,top-0.09,z); scene.add(t);
-  addSolid(x-w/2,x+w/2,0,top,z-d/2,z+d/2);
+  addSolid(x-w/2,x+w/2,0,top,z-d/2,z+d/2,true);
 }
 platform(6,-4,4,4,1.0,0xe8a25c);
 platform(11,-4,4,4,2.0,0xe08a4a);
@@ -64,6 +64,10 @@ platform(14.5,5,2.5,2.5,1.2,0x8a7aff);
 platform(19,5,2.5,2.5,2.2,0x7a69f5);
 platform(23.5,5,2.5,2.5,3.2,0x6a58e6);
 platform(28,5,3,3,4.2,0x5a48d6);
+/* Aşama 2: tırmanma kuleleri */
+platform(-14,-6,5,5,3.5,0x4fc3f7);
+platform(-14,-13,5,5,6.5,0xff7eb6);
+platform(-22,-13,4,4,9.0,0xb388ff);
 
 let seed = 12345; const rnd = ()=> (seed = (seed*16807) % 2147483647) / 2147483647;
 const trunkGeo = new THREE.CylinderGeometry(0.3,0.38,2,8), trunkMat = new THREE.MeshLambertMaterial({color:0x8a5a33});
@@ -106,7 +110,8 @@ const starMat = new THREE.MeshPhongMaterial({color:0xffd23f, emissive:0x8a5a00, 
 const starPos = [
   [6,2.0,-4],[11,3.0,-4],[16,4.0,-4],[21,5.5,-4],[30,5.5,-4],
   [10,2.1,5],[14.5,2.1,5],[19,3.1,5],[23.5,4.1,5],[28,5.1,5],
-  [-6,1,-6],[0,1,10],[-10,1,4]
+  [-6,1,-6],[0,1,10],[-10,1,4],
+  [-14,4.5,-6],[-14,7.5,-13],[-22,10,-13]
 ];
 const stars = starPos.map(p=>{ const m=new THREE.Mesh(starGeo,starMat); m.position.set(p[0],p[1],p[2]); m.userData.base=p[1]; scene.add(m); return m; });
 let collected = 0;
@@ -157,7 +162,8 @@ shadow.rotation.x=-Math.PI/2; scene.add(shadow);
 
 /* ---------- Oyuncu ve fizik ---------- */
 const GRAV=26, JUMP1=9.5, JUMP2=8.5, SPEED=7;
-const P = { pos:new THREE.Vector3(0,0,0), vel:new THREE.Vector3(), yaw:Math.PI/2, grounded:true, jumps:0, coyote:0, r:0.4, h:1.8 };
+const P = { pos:new THREE.Vector3(0,0,0), vel:new THREE.Vector3(), yaw:Math.PI/2, grounded:true, jumps:0, coyote:0, r:0.4, h:1.8, hang:null, hangT:0, climb:null, grabCD:0 };
+let grabHintShown=false;
 let jumpBuf=0, flipT=0, attackT=0, squash=0, walkPh=0, clock=0, started=false;
 
 function resolveHoriz(){
@@ -182,6 +188,67 @@ function tryJump(){
   if(P.grounded || P.coyote>0){ P.vel.y=JUMP1; P.jumps=1; P.coyote=0; P.grounded=false; sfx.jump(); return true; }
   if(P.jumps<2){ P.vel.y=JUMP2; P.jumps=2; flipT=1; sfx.jump2(); return true; }
   return false;
+}
+
+/* ---------- Kenara tutunma ve tırmanma ---------- */
+function tryGrab(wx,wz,mag){
+  if(P.grounded || P.grabCD>0 || P.vel.y>1.5) return;
+  const hy=P.pos.y+1.6;
+  for(const b of solids){
+    if(!b.ledge) continue;
+    const top=b.maxY;
+    if(hy<top-0.55 || hy>top+0.12) continue;
+    const cx=Math.max(b.minX,Math.min(P.pos.x,b.maxX)), cz=Math.max(b.minZ,Math.min(P.pos.z,b.maxZ));
+    const dx=P.pos.x-cx, dz=P.pos.z-cz, d=Math.hypot(dx,dz);
+    if(d<0.0001 || d>P.r+0.35) continue;
+    let nx=0, nz=0;
+    if(Math.abs(dx)>Math.abs(dz)) nx=Math.sign(dx); else nz=Math.sign(dz);
+    const toward=-(wx*nx+wz*nz)*mag;
+    if(toward<-0.2) continue;
+    const h={ n:{x:nx,z:nz}, top:top };
+    if(nx!==0){ h.wall = nx>0 ? b.maxX : b.minX; h.lo=b.minZ+0.35; h.hi=b.maxZ-0.35; h.s=Math.max(h.lo,Math.min(P.pos.z,h.hi)); }
+    else      { h.wall = nz>0 ? b.maxZ : b.minZ; h.lo=b.minX+0.35; h.hi=b.maxX-0.35; h.s=Math.max(h.lo,Math.min(P.pos.x,h.hi)); }
+    P.hang=h; P.hangT=0; P.vel.set(0,0,0); P.grounded=false; P.jumps=0; jumpBuf=0;
+    P.yaw=Math.atan2(-nx,-nz);
+    placeHang();
+    sfx.land();
+    if(!grabHintShown){ grabHintShown=true; toast("Tutundun! ZIPLA: yukarı çık • Joystick'i geri çek: bırak",4000); }
+    return;
+  }
+}
+function placeHang(){
+  const h=P.hang, off=P.r+0.12;
+  if(h.n.x!==0){ P.pos.x=h.wall+h.n.x*off; P.pos.z=h.s; }
+  else          { P.pos.z=h.wall+h.n.z*off; P.pos.x=h.s; }
+  P.pos.y=h.top-1.6;
+}
+function doHang(dt,wx,wz,mag){
+  const h=P.hang;
+  P.hangT+=dt; P.vel.set(0,0,0);
+  const toward=-(wx*h.n.x+wz*h.n.z)*mag;
+  const along=((h.n.x!==0)?wz:wx)*mag;
+  if(jumpBuf>0 || (toward>0.7 && P.hangT>0.3)){
+    jumpBuf=0;
+    const off=P.r+0.12+0.55;
+    P.climb={ t:0, dur:0.55, sx:P.pos.x, sy:P.pos.y, sz:P.pos.z, ty:h.top, ex:P.pos.x-h.n.x*off, ez:P.pos.z-h.n.z*off };
+    P.hang=null; sfx.jump();
+    return;
+  }
+  if(toward<-0.7 && P.hangT>0.25){
+    P.vel.x=h.n.x*2.5; P.vel.z=h.n.z*2.5; P.vel.y=0;
+    P.hang=null; P.grabCD=0.5;
+    return;
+  }
+  h.s=Math.max(h.lo,Math.min(h.hi,h.s+along*2.6*dt));
+  placeHang();
+}
+function doClimb(dt){
+  const c=P.climb; c.t+=dt/c.dur;
+  const u=Math.min(1,c.t);
+  if(u<0.6){ const k=u/0.6; P.pos.set(c.sx, c.sy+(c.ty-c.sy)*k, c.sz); }
+  else { const k=(u-0.6)/0.4; P.pos.set(c.sx+(c.ex-c.sx)*k, c.ty, c.sz+(c.ez-c.sz)*k); }
+  P.vel.set(0,0,0); jumpBuf=0;
+  if(u>=1){ P.climb=null; P.grounded=true; P.jumps=0; P.coyote=0.12; P.grabCD=0.3; sfx.land(); }
 }
 
 /* ---------- Kontroller ---------- */
@@ -228,7 +295,7 @@ document.getElementById('startBtn').addEventListener('click',async()=>{
   try{ AC=new (window.AudioContext||window.webkitAudioContext)(); AC.resume(); }catch(e){}
   document.getElementById('start').style.display='none';
   started=true;
-  toast("Joystick ile yürü. ZIPLA'ya iki kez basarak çift zıpla! Yıldızları topla ⭐",4500);
+  toast("Joystick ile yürü. ZIPLA: zıpla (iki kez = çift zıpla). Yüksek kulelere zıplayıp kenara tutun! ⭐",5500);
   try{ await document.documentElement.requestFullscreen(); }catch(e){}
   try{ await screen.orientation.lock('landscape'); }catch(e){}
 });
@@ -248,6 +315,11 @@ function update(dt){
   const fwd=-iy;
   let wx=cs*ix + (-sn)*fwd, wz=(-sn)*ix + (-cs)*fwd;
   const wl=Math.hypot(wx,wz)||1; wx/=wl; wz/=wl;
+  let special=false;
+  if(P.climb){ special=true; doClimb(dt); }
+  else if(P.hang){ special=true; doHang(dt,wx,wz,mag); }
+  if(!special){
+  if(P.grabCD>0) P.grabCD-=dt;
   const tx=wx*SPEED*mag, tz=wz*SPEED*mag;
   const kk=1-Math.exp(-(P.grounded?14:7)*dt);
   P.vel.x+=(tx-P.vel.x)*kk; P.vel.z+=(tz-P.vel.z)*kk;
@@ -281,6 +353,8 @@ function update(dt){
     P.pos.y=landY; P.vel.y=0; P.grounded=true; P.jumps=0; P.coyote=0.12;
     if(!wasGrounded && impact<-7){ squash=0.5; sfx.land(); }
   }
+  tryGrab(wx,wz,mag);
+  }
   if(P.pos.y<-15){ P.pos.set(0,0,0); P.vel.set(0,0,0); toast('Hop! Yeniden başladın.'); }
 
   for(const st of stars){
@@ -295,11 +369,16 @@ function update(dt){
 
   root.position.copy(P.pos); root.rotation.y=P.yaw;
   const spd=Math.hypot(P.vel.x,P.vel.z), amp=Math.min(1,spd/4);
-  if(P.grounded) walkPh+=dt*(spd*1.9+2);
+  if(P.grounded && !P.climb) walkPh+=dt*(spd*1.9+2);
   const sw=Math.sin(walkPh)*amp*0.95;
-  if(P.grounded){ mino.legL.rotation.x=sw; mino.legR.rotation.x=-sw; mino.armL.rotation.x=-sw*0.8; mino.armR.rotation.x=sw*0.8; }
+  if(P.hang||P.climb){
+    const sw2=P.climb?Math.sin(clock*16)*0.6:Math.sin(clock*2.2)*0.12;
+    mino.armL.rotation.x=3.4; mino.armR.rotation.x=3.4;
+    mino.legL.rotation.x=sw2; mino.legR.rotation.x=-sw2;
+  }
+  else if(P.grounded){ mino.legL.rotation.x=sw; mino.legR.rotation.x=-sw; mino.armL.rotation.x=-sw*0.8; mino.armR.rotation.x=sw*0.8; }
   else { mino.legL.rotation.x=0.45; mino.legR.rotation.x=-0.2; mino.armL.rotation.x=0; mino.armR.rotation.x=0; }
-  const armZ=P.grounded?0.12:2.3, ak=Math.min(1,dt*14);
+  const armZ=(P.hang||P.climb||P.grounded)?0.12:2.3, ak=Math.min(1,dt*14);
   mino.armL.rotation.z+=(-armZ-mino.armL.rotation.z)*ak;
   mino.armR.rotation.z+=(armZ-mino.armR.rotation.z)*ak;
   squash=Math.max(0,squash-dt*3);
@@ -321,18 +400,10 @@ function update(dt){
   camera.lookAt(cam.target);
 }
 
+window.__mino={P:P,solids:solids,jump:function(){jumpBuf=0.12;},input:function(x,y){jx=x;jy=y;}};
 cam.target.set(0,1.3,0);
 let last=performance.now();
 function loop(now){
   const dt=Math.min(0.05,(now-last)/1000); last=now;
   update(dt);
-  renderer.render(scene,camera);
-  requestAnimationFrame(loop);
-}
-requestAnimationFrame(loop);
-
-const sb=document.getElementById('startBtn');
-sb.disabled=false; sb.textContent='BAŞLA';
-setStatus('Hazır!');
-
-}
+  renderer.render
