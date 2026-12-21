@@ -1,5 +1,5 @@
-const CACHE = 'mino-v2';
-const CORE = ['./', 'index.html', 'game.js', 'manifest.json', 'icon.svg'];
+const CACHE = 'mino-v3';
+const CORE = ['./', 'index.html', 'game.js', 'game2.js', 'manifest.json', 'icon.svg'];
 const LIBS = [
   'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js',
   'https://unpkg.com/three@0.149.0/build/three.min.js',
