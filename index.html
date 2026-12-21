@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1fb5c9">
 <meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <title>MİNO BÜYÜK MACERA</title>
 <style>
@@ -45,9 +46,9 @@ window.addEventListener('unhandledrejection', function(ev){ showErr('Hata: ' + (
 <div id="btnJump" class="btn">ZIPLA</div>
 <div id="start">
   <h1>MİNO BÜYÜK MACERA</h1>
-  <p>Aşama 1 – Deneme Sürümü</p>
+  <p>Aşama 2 – Tırmanma Sürümü</p>
   <button id="startBtn" disabled>YÜKLENİYOR…</button>
-  <div id="status">Sayfa yüklendi (v7)…</div>
+  <div id="status">Sayfa yüklendi (v8)…</div>
   <div id="err"></div>
   <p style="margin-top:16px;font-size:16px">Sol joystick: yürü • ZIPLA'ya iki kez bas: çift zıpla • Sağ boşluğu kaydır: kamera</p>
 </div>
@@ -85,7 +86,10 @@ function loadLib(i){
 </script>
 
 <!-- Oyun kodu ayrı dosyada: game.js -->
-<script src="game.js?v=7"></script>
-<script>loadLib(0);</script>
+<script src="game.js?v=8"></script>
+<script>loadLib(0);
+/* Çevrim dışı çalışma: servis kaydı */
+if('serviceWorker' in navigator){ window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); }); }
+</script>
 </body>
 </html>
