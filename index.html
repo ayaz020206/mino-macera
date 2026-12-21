@@ -48,19 +48,27 @@ window.addEventListener('unhandledrejection', function(ev){ showErr('Hata: ' + (
   <h1>MİNO BÜYÜK MACERA</h1>
   <p>Aşama 2 – Tırmanma Sürümü</p>
   <button id="startBtn" disabled>YÜKLENİYOR…</button>
-  <div id="status">Sayfa yüklendi (v8)…</div>
+  <div id="status">Sayfa yüklendi (v9)…</div>
   <div id="err"></div>
   <p style="margin-top:16px;font-size:16px">Sol joystick: yürü • ZIPLA'ya iki kez bas: çift zıpla • Sağ boşluğu kaydır: kamera</p>
 </div>
 <div id="rot">📱 Lütfen tableti yan çevir (yatay ekran)</div>
 
 <script>
-/* Kütüphane yükleyici (oyun kodundan ayrı) */
+/* Yükleyici: önce Three.js, sonra game.js, sonra game2.js */
 var URLS = [
   'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js',
   'https://unpkg.com/three@0.149.0/build/three.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/three.js/r149/three.min.js'
 ];
+function loadScript(src, ok, fail, timeoutMs){
+  var s=document.createElement('script'), done=false;
+  var timer=setTimeout(function(){ if(!done){ done=true; fail(); } }, timeoutMs||15000);
+  s.onload=function(){ if(done) return; done=true; clearTimeout(timer); ok(); };
+  s.onerror=function(){ if(done) return; done=true; clearTimeout(timer); fail(); };
+  s.src=src;
+  document.head.appendChild(s);
+}
 function loadLib(i){
   if(i>=URLS.length){
     showErr('Kütüphane hiçbir adresten indirilemedi. İnternetini kontrol edip sayfayı yenile.');
@@ -69,25 +77,16 @@ function loadLib(i){
     return;
   }
   setStatus('Kütüphane indiriliyor (' + (i+1) + '/' + URLS.length + ')…');
-  var s=document.createElement('script'), done=false;
-  var timer=setTimeout(function(){ if(!done){ done=true; loadLib(i+1); } }, 15000);
-  s.onload=function(){
-    if(done) return; done=true; clearTimeout(timer);
-    if(window.THREE){
-      setStatus('Dünya kuruluyor…');
-      if(typeof startGame!=='function'){ showErr('Oyun kodu yüklenemedi (game.js).'); return; }
-      try{ startGame(window.THREE); }catch(e){ showErr('Oyun hatası: ' + e.message); setStatus(''); }
-    } else loadLib(i+1);
-  };
-  s.onerror=function(){ if(done) return; done=true; clearTimeout(timer); loadLib(i+1); };
-  s.src=URLS[i];
-  document.head.appendChild(s);
+  loadScript(URLS[i], function(){
+    if(!window.THREE){ loadLib(i+1); return; }
+    setStatus('Oyun kodu yükleniyor (1/2)…');
+    loadScript('game.js?v=9', function(){
+      setStatus('Oyun kodu yükleniyor (2/2)…');
+      loadScript('game2.js?v=9', function(){}, function(){ showErr('game2.js indirilemedi.'); }, 20000);
+    }, function(){ showErr('game.js indirilemedi.'); }, 20000);
+  }, function(){ loadLib(i+1); });
 }
-</script>
-
-<!-- Oyun kodu ayrı dosyada: game.js -->
-<script src="game.js?v=8"></script>
-<script>loadLib(0);
+loadLib(0);
 /* Çevrim dışı çalışma: servis kaydı */
 if('serviceWorker' in navigator){ window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); }); }
 </script>
