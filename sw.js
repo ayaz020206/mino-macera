@@ -1,11 +1,15 @@
-const CACHE = 'mino-v1';
-const CORE = ['./', 'index.html', 'manifest.json', 'icon.svg'];
-const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const CACHE = 'mino-v2';
+const CORE = ['./', 'index.html', 'game.js', 'manifest.json', 'icon.svg'];
+const LIBS = [
+  'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js',
+  'https://unpkg.com/three@0.149.0/build/three.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/three.js/r149/three.min.js'
+];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(async c => {
-    await c.addAll(CORE);
-    try { await c.add(THREE_URL); } catch (_) {}
+    for (const u of CORE) { try { await c.add(u); } catch (_) {} }
+    for (const u of LIBS) { try { await c.add(u); break; } catch (_) {} }
   }));
   self.skipWaiting();
 });
@@ -28,7 +32,7 @@ self.addEventListener('fetch', e => {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put(req, copy));
         return res;
-      }).catch(() => caches.match(req).then(r => r || caches.match('index.html')))
+      }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('index.html')))
     );
   } else {
     e.respondWith(
